@@ -1,0 +1,62 @@
+name: Build & Submit to Google Play Store
+
+on:
+  push:
+    tags:
+      - 'v*' # Trigger on version tags like v1.0.0, v1.2.3
+  workflow_dispatch: # Allow manual trigger from GitHub UI
+    inputs:
+      profile:
+        description: 'EAS Build profile'
+        required: true
+        default: 'production'
+        type: choice
+        options:
+          - production
+          - preview
+      submit:
+        description: 'Submit to Google Play after build?'
+        required: true
+        default: true
+        type: boolean
+
+jobs:
+  build-and-submit:
+    name: Build Android & Submit to Play Store
+    runs-on: ubuntu-latest
+    
+    steps:
+      - name: 🏗 Checkout repository
+        uses: actions/checkout@v4
+
+      - name: 🏗 Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: 📦 Install dependencies
+        run: npm ci
+
+      - name: 🏗 Setup EAS CLI
+        uses: expo/expo-github-action@v8
+        with:
+          eas-version: latest
+          token: ${{ secrets.EXPO_TOKEN }}
+
+      - name: 🔑 Decode Google Service Account Key
+        run: echo "${{ secrets.GOOGLE_SERVICE_ACCOUNT_KEY_BASE64 }}" | base64 --decode > google-service-account.json
+
+      - name: 🚀 Build Android App
+        run: |
+          PROFILE=${{ github.event.inputs.profile || 'production' }}
+          eas build --platform android --profile $PROFILE --non-interactive
+
+      - name: 📲 Submit to Google Play Store
+        if: ${{ github.event.inputs.submit != 'false' }}
+        run: |
+          eas submit --platform android --profile production --non-interactive
+
+      - name: 🧹 Cleanup Service Account Key
+        if: always()
+        run: rm -f google-service-account.json
